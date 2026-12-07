@@ -89,7 +89,7 @@ const unwrap = (words: string[]): string[] => {
   return words.slice(i)
 }
 
-const why = (what: string) =>
+export const why = (what: string) =>
   `guard: bloqueado (${what}). Se for mesmo necessário, o usuário pode rodar o comando ele mesmo com \`!\` no prompt.`
 
 const checkRead = (name: string, args: string[], inputs: string[]): string | undefined => {
@@ -190,6 +190,83 @@ export const pushesOf = (source: string): Push[] => {
 }
 
 const PROTECTED = new Set(['main', 'master'])
+
+/** A `git push` that only deletes remote branches: the `-C` folder, the remote and the branches. */
+export type Deletion = { dir?: string; remote: string; branches: string[] }
+
+/**
+ * The branches a command line deletes, when it is one `git push <remote> --delete <branch>...` (or `-d`) and nothing
+ * else: no other command or flag, no refspec with `:` or `+`, and neither `main` nor `master`. Undefined otherwise.
+ */
+export const branchDeletion = (source: string): Deletion | undefined => {
+  const commands = parseShell(source)
+  if (commands.length !== 1 || commands[0]?.inputs.length) return undefined
+  const words = commands[0]?.words ?? []
+  if (basename(words[0] ?? '') !== 'git') return undefined
+  let dir: string | undefined
+  let i = 1
+  for (let word = words[1]; word?.startsWith('-'); word = words[i]) {
+    if (word !== '-C') return undefined
+    dir = words[i + 1]
+    i += 2
+  }
+  if (words[i] !== 'push') return undefined
+  let deletes = false
+  const positional: string[] = []
+  for (const word of words.slice(i + 1)) {
+    if (word === '--delete' || word === '-d') deletes = true
+    else if (word.startsWith('-') || /[:+*$`\\]/.test(word) || word.startsWith('refs/')) return undefined
+    else positional.push(word)
+  }
+  const [remote, ...branches] = positional
+  if (!deletes || remote === undefined || branches.length === 0) return undefined
+  if (branches.some((branch) => PROTECTED.has(branch))) return undefined
+  return { dir, remote, branches }
+}
+
+/** A pull request whose head is the branch: its state and the last commit it had. */
+export type Pull = { state: string; headRefOid: string }
+
+/** What the remote has of a branch: its last commit (undefined when the branch is not there) and its pull requests. */
+export type RemoteBranch = { tip?: string; pulls: Pull[] }
+
+/**
+ * What the remote has of a branch, read from the output of `git ls-remote --heads <remote> refs/heads/<branch>` and of
+ * `gh pr list --head <branch> --json state,headRefOid`. Throws when the pull requests are not a JSON list.
+ */
+export const remoteBranchOf = (branch: string, lsRemote: string, pullsJson: string): RemoteBranch => {
+  const ref = `refs/heads/${branch}`
+  const tip = lsRemote
+    .split('\n')
+    .map((line) => line.trimEnd().split('\t'))
+    .find(([, name]) => name === ref)?.[0]
+  const pulls: unknown = JSON.parse(pullsJson)
+  if (!Array.isArray(pulls)) throw new Error('gh pr list não devolveu uma lista')
+  return { tip: tip || undefined, pulls: pulls as Pull[] }
+}
+
+/**
+ * Why a branch deletion stays blocked, or undefined when every branch has no open pull request and its last commit on
+ * the remote is the last one of a merged pull request, so deleting it loses nothing. `lookup` answers what the remote
+ * has of a branch, or undefined when it cannot tell.
+ */
+export const blockedDeletion = async (
+  deletion: Deletion,
+  lookup: (branch: string) => Promise<RemoteBranch | undefined>,
+): Promise<string | undefined> => {
+  for (const branch of deletion.branches) {
+    const found = await lookup(branch)
+    if (found === undefined) return `não deu para conferir o pull request da branch ${branch}`
+    if (found.pulls.some((pull) => pull.state === 'OPEN')) return `a branch ${branch} tem um pull request aberto`
+    const merged = found.pulls.filter((pull) => pull.state === 'MERGED')
+    if (merged.length === 0) return `a branch ${branch} não tem pull request mergeado`
+    if (found.tip === undefined) return `a branch ${branch} não existe em ${deletion.remote}`
+    if (!merged.some((pull) => pull.headRefOid === found.tip)) {
+      return `a branch ${branch} tem commits que não entraram no pull request mergeado`
+    }
+  }
+  return undefined
+}
 
 /**
  * Why a push needs the user's permission (it reaches main or master), or undefined. `branchOf` answers the current

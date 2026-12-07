@@ -1,10 +1,38 @@
 import type { Register } from 'claude-code'
-import { checkCommand, protectedPush, pushesOf } from './guard'
+import { blockedDeletion, branchDeletion, checkCommand, protectedPush, pushesOf, remoteBranchOf, why } from './guard'
 
 export const register: Register = (on) => {
-  on('tool.call', { tool: 'Bash' }, ($, e, next) => {
+  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const reason = checkCommand(e.command)
-    return reason === undefined ? next(e) : { deny: reason }
+    if (reason === undefined) return next(e)
+    // A remote branch that is the head of a merged pull request may be deleted;
+    // anything else, or a failed lookup, stays blocked.
+    const deletion = branchDeletion(e.command)
+    if (deletion === undefined) return { deny: reason }
+    let blocked: string | undefined
+    try {
+      const cwd = await $.session.cwd()
+      const dir = deletion.dir === undefined ? [] : ['-C', deletion.dir]
+      const url = await $.process.run(['git', ...dir, 'remote', 'get-url', deletion.remote], { cwd, timeoutMs: 15000 })
+      if (url.exitCode !== 0) return { deny: reason }
+      const repo = url.stdout.trim()
+      blocked = await blockedDeletion(deletion, async (branch) => {
+        const ref = `refs/heads/${branch}`
+        const remote = await $.process.run(['git', ...dir, 'ls-remote', '--heads', deletion.remote, ref], {
+          cwd,
+          timeoutMs: 15000,
+        })
+        if (remote.exitCode !== 0) return undefined
+        const argv = ['gh', 'pr', 'list', '--repo', repo, '--head', branch, '--state', 'all']
+        const listed = await $.process.run([...argv, '--json', 'state,headRefOid'], { cwd, timeoutMs: 15000 })
+        if (listed.exitCode !== 0) return undefined
+        return remoteBranchOf(branch, remote.stdout, listed.stdout)
+      })
+    } catch {
+      // No way to look the pull request up (the test engine has no $.process): keep the block.
+      return { deny: reason }
+    }
+    return blocked === undefined ? next(e) : { deny: why(`git push com --delete: ${blocked}`) }
   }).catch(($, e, next) =>
     // A guard that fails would let the command run: refuse it instead, unless it already ran.
     next.called

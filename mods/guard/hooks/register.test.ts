@@ -1,7 +1,7 @@
 import type { On } from 'claude-code'
 import { describe, expect, test } from 'claude-code/testing'
 import type { Engine as TestEngine } from 'claude-code/testing'
-import { protectedPush } from './guard'
+import { blockedDeletion, branchDeletion, protectedPush, remoteBranchOf, type RemoteBranch } from './guard'
 
 /** Stands in for the engine running the command, so a test sees whether the call got through. */
 const runs = (on: On) => on('tool.call', () => ({ result: { stdout: 'ran' } }) as never)
@@ -257,6 +257,95 @@ describe('asks before a push to main or master', () => {
   for (const [command, branch, reason] of cases) {
     test(JSON.stringify(command), async () => {
       expect(await protectedPush(command, branch)).toBe(reason)
+    })
+  }
+})
+
+describe('reads a push that only deletes remote branches', () => {
+  const cases: [string, ReturnType<typeof branchDeletion>][] = [
+    ['git push origin --delete feature', { dir: undefined, remote: 'origin', branches: ['feature'] }],
+    ['git push -d origin fix/a fix/b', { dir: undefined, remote: 'origin', branches: ['fix/a', 'fix/b'] }],
+    ['git -C ../wt push origin --delete feat', { dir: '../wt', remote: 'origin', branches: ['feat'] }],
+    ['git push origin --delete main', undefined],
+    ['git push origin --delete feat master', undefined],
+    ['git push origin --delete', undefined],
+    ['git push --delete', undefined],
+    ['git push origin :feature', undefined],
+    ['git push origin --delete refs/heads/feature', undefined],
+    ['git push origin --delete feature --force', undefined],
+    ['git push -fd origin feature', undefined],
+    ['git push --mirror origin', undefined],
+    ['git push origin feature', undefined],
+    ['git fetch && git push origin --delete feature', undefined],
+    ['git push origin --delete $(cat branch)', undefined],
+    ['git -c x=y push origin --delete feature', undefined],
+    ['sudo git push origin --delete feature', undefined],
+  ]
+  for (const [command, deletion] of cases) {
+    test(JSON.stringify(command), () => {
+      expect(branchDeletion(command)).toEqual(deletion)
+    })
+  }
+})
+
+describe('reads what the remote has of a branch', () => {
+  const pulls = '[{"headRefOid":"a1","state":"MERGED"}]'
+  const cases: [string, string, string, RemoteBranch][] = [
+    ['the tip', 'a1\trefs/heads/feature\n', pulls, { tip: 'a1', pulls: [{ headRefOid: 'a1', state: 'MERGED' }] }],
+    ['no tip', '', '[]', { tip: undefined, pulls: [] }],
+    ['only the exact ref', 'b1\trefs/heads/fix/feature\na1\trefs/heads/feature\n', '[]', { tip: 'a1', pulls: [] }],
+    ['no tip for a longer ref', 'b1\trefs/heads/fix/feature\n', '[]', { tip: undefined, pulls: [] }],
+    ['CRLF lines', 'a1\trefs/heads/feature\r\n', '[]', { tip: 'a1', pulls: [] }],
+  ]
+  for (const [name, lsRemote, json, found] of cases) {
+    test(name, () => {
+      expect(remoteBranchOf('feature', lsRemote, json)).toEqual(found)
+    })
+  }
+  test('throws when the pull requests are not a list', () => {
+    expect(() => remoteBranchOf('feature', '', '{}')).toThrow()
+    expect(() => remoteBranchOf('feature', '', 'not json')).toThrow()
+  })
+})
+
+describe('lets a branch be deleted only when it is the head of a merged pull request', () => {
+  const branches: Record<string, RemoteBranch | undefined> = {
+    merged: { tip: 'a1', pulls: [{ state: 'MERGED', headRefOid: 'a1' }] },
+    'merged-twice': {
+      tip: 'b2',
+      pulls: [
+        { state: 'MERGED', headRefOid: 'b1' },
+        { state: 'MERGED', headRefOid: 'b2' },
+      ],
+    },
+    reopened: {
+      tip: 'c1',
+      pulls: [
+        { state: 'MERGED', headRefOid: 'c1' },
+        { state: 'OPEN', headRefOid: 'c1' },
+      ],
+    },
+    'pushed-after': { tip: 'd2', pulls: [{ state: 'MERGED', headRefOid: 'd1' }] },
+    gone: { pulls: [{ state: 'MERGED', headRefOid: 'e1' }] },
+    closed: { tip: 'f1', pulls: [{ state: 'CLOSED', headRefOid: 'f1' }] },
+    none: { tip: 'g1', pulls: [] },
+    failed: undefined,
+  }
+  const lookup = async (branch: string) => branches[branch]
+  const cases: [string[], string | undefined][] = [
+    [['merged'], undefined],
+    [['merged', 'merged-twice'], undefined],
+    [['reopened'], 'a branch reopened tem um pull request aberto'],
+    [['pushed-after'], 'a branch pushed-after tem commits que não entraram no pull request mergeado'],
+    [['gone'], 'a branch gone não existe em origin'],
+    [['closed'], 'a branch closed não tem pull request mergeado'],
+    [['none'], 'a branch none não tem pull request mergeado'],
+    [['failed'], 'não deu para conferir o pull request da branch failed'],
+    [['merged', 'none'], 'a branch none não tem pull request mergeado'],
+  ]
+  for (const [names, reason] of cases) {
+    test(JSON.stringify(names), async () => {
+      expect(await blockedDeletion({ remote: 'origin', branches: names }, lookup)).toBe(reason)
     })
   }
 })

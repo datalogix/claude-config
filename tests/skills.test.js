@@ -216,7 +216,7 @@ describe('the text the skills keep in copies', () => {
     assert.equal(copyOf('issue/SKILL.md', ANSWERS, /\n\n/), copyOf('pr/SKILL.md', ANSWERS, /\n\n/))
   })
 
-  test.each(['commit', 'ci', 'sweep'])('%s starts the answers from the same rules', (skill) => {
+  test.each(['commit', 'ci', 'feedback', 'sweep'])('%s starts the answers from the same rules', (skill) => {
     const answers = copyOf(`${skill}/SKILL.md`, ANSWERS, /\n\n/)
     assert.ok(answers.includes('- Cada caixa vale como chega na resposta: marcada é sim; desmarcada, não faça aquilo.'))
     assert.ok(

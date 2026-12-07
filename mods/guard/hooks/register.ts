@@ -1,11 +1,11 @@
 import type { Register } from 'claude-code'
-import { blockedDeletion, branchDeletion, checkCommand, protectedPush, pushesOf, why } from './guard'
+import { blockedDeletion, branchDeletion, checkCommand, protectedPush, pushesOf, why, type Pull } from './guard'
 
 export const register: Register = (on) => {
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const reason = checkCommand(e.command)
     if (reason === undefined) return next(e)
-    // A remote branch whose pull request was merged may be deleted; anything else, or a failed lookup, stays blocked.
+    // A remote branch that is the head of a merged pull request may be deleted; anything else, or a failed lookup, stays blocked.
     const deletion = branchDeletion(e.command)
     if (deletion === undefined) return { deny: reason }
     let blocked: string | undefined
@@ -16,9 +16,17 @@ export const register: Register = (on) => {
       if (url.exitCode !== 0) return { deny: reason }
       const repo = url.stdout.trim()
       blocked = await blockedDeletion(deletion, async (branch) => {
-        const argv = ['gh', 'pr', 'list', '--repo', repo, '--head', branch, '--state', 'all', '--json', 'state']
-        const listed = await $.process.run([...argv, '--jq', '.[].state'], { cwd, timeoutMs: 15000 })
-        return listed.exitCode === 0 ? listed.stdout.split('\n').filter(Boolean) : undefined
+        const ref = `refs/heads/${branch}`
+        const remote = await $.process.run(['git', ...dir, 'ls-remote', '--heads', deletion.remote, ref], {
+          cwd,
+          timeoutMs: 15000,
+        })
+        if (remote.exitCode !== 0) return undefined
+        const line = remote.stdout.split('\n').find((line) => line.endsWith(`\t${ref}`))
+        const argv = ['gh', 'pr', 'list', '--repo', repo, '--head', branch, '--state', 'all']
+        const listed = await $.process.run([...argv, '--json', 'state,headRefOid'], { cwd, timeoutMs: 15000 })
+        if (listed.exitCode !== 0) return undefined
+        return { tip: line?.split('\t')[0], pulls: JSON.parse(listed.stdout) as Pull[] }
       })
     } catch {
       // No way to look the pull request up (the test engine has no $.process): keep the block.

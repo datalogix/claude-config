@@ -1,7 +1,7 @@
 import type { On } from 'claude-code'
 import { describe, expect, test } from 'claude-code/testing'
 import type { Engine as TestEngine } from 'claude-code/testing'
-import { blockedDeletion, branchDeletion, protectedPush } from './guard'
+import { blockedDeletion, branchDeletion, protectedPush, type RemoteBranch } from './guard'
 
 /** Stands in for the engine running the command, so a test sees whether the call got through. */
 const runs = (on: On) => on('tool.call', () => ({ result: { stdout: 'ran' } }) as never)
@@ -288,27 +288,44 @@ describe('reads a push that only deletes remote branches', () => {
   }
 })
 
-describe('lets a branch be deleted only when its pull request was merged', () => {
-  const states: Record<string, string[] | undefined> = {
-    merged: ['MERGED'],
-    reopened: ['MERGED', 'OPEN'],
-    closed: ['CLOSED'],
-    none: [],
+describe('lets a branch be deleted only when it is the head of a merged pull request', () => {
+  const branches: Record<string, RemoteBranch | undefined> = {
+    merged: { tip: 'a1', pulls: [{ state: 'MERGED', headRefOid: 'a1' }] },
+    'merged-twice': {
+      tip: 'b2',
+      pulls: [
+        { state: 'MERGED', headRefOid: 'b1' },
+        { state: 'MERGED', headRefOid: 'b2' },
+      ],
+    },
+    reopened: {
+      tip: 'c1',
+      pulls: [
+        { state: 'MERGED', headRefOid: 'c1' },
+        { state: 'OPEN', headRefOid: 'c1' },
+      ],
+    },
+    'pushed-after': { tip: 'd2', pulls: [{ state: 'MERGED', headRefOid: 'd1' }] },
+    gone: { pulls: [{ state: 'MERGED', headRefOid: 'e1' }] },
+    closed: { tip: 'f1', pulls: [{ state: 'CLOSED', headRefOid: 'f1' }] },
+    none: { tip: 'g1', pulls: [] },
     failed: undefined,
   }
-  const statesOf = async (branch: string) => states[branch]
+  const lookup = async (branch: string) => branches[branch]
   const cases: [string[], string | undefined][] = [
     [['merged'], undefined],
-    [['merged', 'merged'], undefined],
+    [['merged', 'merged-twice'], undefined],
     [['reopened'], 'a branch reopened tem um pull request aberto'],
+    [['pushed-after'], 'a branch pushed-after tem commits que não entraram no pull request mergeado'],
+    [['gone'], 'a branch gone não existe em origin'],
     [['closed'], 'a branch closed não tem pull request mergeado'],
     [['none'], 'a branch none não tem pull request mergeado'],
     [['failed'], 'não deu para conferir o pull request da branch failed'],
     [['merged', 'none'], 'a branch none não tem pull request mergeado'],
   ]
-  for (const [branches, reason] of cases) {
-    test(JSON.stringify(branches), async () => {
-      expect(await blockedDeletion({ remote: 'origin', branches }, statesOf)).toBe(reason)
+  for (const [names, reason] of cases) {
+    test(JSON.stringify(names), async () => {
+      expect(await blockedDeletion({ remote: 'origin', branches: names }, lookup)).toBe(reason)
     })
   }
 })

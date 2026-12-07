@@ -224,19 +224,31 @@ export const branchDeletion = (source: string): Deletion | undefined => {
   return { dir, remote, branches }
 }
 
+/** A pull request whose head is the branch: its state and the last commit it had. */
+export type Pull = { state: string; headRefOid: string }
+
+/** What the remote has of a branch: its last commit (undefined when the branch is not there) and its pull requests. */
+export type RemoteBranch = { tip?: string; pulls: Pull[] }
+
 /**
- * Why a branch deletion stays blocked, or undefined when every branch has a merged pull request and none open.
- * `statesOf` answers the states of the pull requests whose head is the branch, or undefined when it cannot tell.
+ * Why a branch deletion stays blocked, or undefined when every branch has no open pull request and its last commit on
+ * the remote is the last one of a merged pull request, so deleting it loses nothing. `lookup` answers what the remote
+ * has of a branch, or undefined when it cannot tell.
  */
 export const blockedDeletion = async (
   deletion: Deletion,
-  statesOf: (branch: string) => Promise<string[] | undefined>,
+  lookup: (branch: string) => Promise<RemoteBranch | undefined>,
 ): Promise<string | undefined> => {
   for (const branch of deletion.branches) {
-    const states = await statesOf(branch)
-    if (states === undefined) return `não deu para conferir o pull request da branch ${branch}`
-    if (states.includes('OPEN')) return `a branch ${branch} tem um pull request aberto`
-    if (!states.includes('MERGED')) return `a branch ${branch} não tem pull request mergeado`
+    const found = await lookup(branch)
+    if (found === undefined) return `não deu para conferir o pull request da branch ${branch}`
+    if (found.pulls.some((pull) => pull.state === 'OPEN')) return `a branch ${branch} tem um pull request aberto`
+    const merged = found.pulls.filter((pull) => pull.state === 'MERGED')
+    if (merged.length === 0) return `a branch ${branch} não tem pull request mergeado`
+    if (found.tip === undefined) return `a branch ${branch} não existe em ${deletion.remote}`
+    if (!merged.some((pull) => pull.headRefOid === found.tip)) {
+      return `a branch ${branch} tem commits que não entraram no pull request mergeado`
+    }
   }
   return undefined
 }

@@ -42,12 +42,17 @@ that you can run it yourself. It works in subagents too.
 ## Deleting the branch of a merged pull request
 
 `git push <remote> --delete <branch>` (or `-d`), alone on the command
-line and with no other flag, runs when every branch it names has a
-merged pull request and none open. The hook asks GitHub with
-`gh pr list --repo <remote's URL> --head <branch> --state all`, in the
-session's folder or in the folder of `git -C <folder>`. `main`,
-`master`, a `refs/...` name or a refspec with `:` or `+` stay blocked,
-and so does the deletion when `git remote get-url` or `gh` fails.
+line and with no other flag, runs when every branch it names has no
+open pull request and its last commit on the remote is the last commit
+of a merged one, so deleting it loses nothing. The hook reads that
+commit with `git ls-remote --heads <remote> refs/heads/<branch>` and
+asks GitHub with `gh pr list --repo <remote's URL> --head <branch>
+--state all`, in the session's folder or in the folder of
+`git -C <folder>`. A branch with commits pushed after the merge, or
+whose merged pull request came from a fork's branch of the same name,
+stays blocked. So do `main`, `master`, a `refs/...` name, a refspec with
+`:` or `+`, and the deletion when `git remote get-url`, `git ls-remote`
+or `gh` fails.
 
 ## What it asks about
 

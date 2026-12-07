@@ -1,10 +1,30 @@
 import type { Register } from 'claude-code'
-import { checkCommand, protectedPush, pushesOf } from './guard'
+import { blockedDeletion, branchDeletion, checkCommand, protectedPush, pushesOf, why } from './guard'
 
 export const register: Register = (on) => {
-  on('tool.call', { tool: 'Bash' }, ($, e, next) => {
+  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const reason = checkCommand(e.command)
-    return reason === undefined ? next(e) : { deny: reason }
+    if (reason === undefined) return next(e)
+    // A remote branch whose pull request was merged may be deleted; anything else, or a failed lookup, stays blocked.
+    const deletion = branchDeletion(e.command)
+    if (deletion === undefined) return { deny: reason }
+    let blocked: string | undefined
+    try {
+      const cwd = await $.session.cwd()
+      const dir = deletion.dir === undefined ? [] : ['-C', deletion.dir]
+      const url = await $.process.run(['git', ...dir, 'remote', 'get-url', deletion.remote], { cwd, timeoutMs: 15000 })
+      if (url.exitCode !== 0) return { deny: reason }
+      const repo = url.stdout.trim()
+      blocked = await blockedDeletion(deletion, async (branch) => {
+        const argv = ['gh', 'pr', 'list', '--repo', repo, '--head', branch, '--state', 'all', '--json', 'state']
+        const listed = await $.process.run([...argv, '--jq', '.[].state'], { cwd, timeoutMs: 15000 })
+        return listed.exitCode === 0 ? listed.stdout.split('\n').filter(Boolean) : undefined
+      })
+    } catch {
+      // No way to look the pull request up (the test engine has no $.process): keep the block.
+      return { deny: reason }
+    }
+    return blocked === undefined ? next(e) : { deny: why(`git push com --delete: ${blocked}`) }
   }).catch(($, e, next) =>
     // A guard that fails would let the command run: refuse it instead, unless it already ran.
     next.called

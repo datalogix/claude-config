@@ -159,6 +159,9 @@ node bin/cli.js --link                    # install from this clone: edits apply
   or the current branch from `git branch --show-current` through `$.process.run(argv, { cwd })`, `--all`/`--mirror`,
   or a push after a `cd`), and asks when that read fails. The test engine has no `$.process` nor `$.session.cwd`, so
   the current-branch cases are tested on `protectedPush` with a fake reader, not through `$.tool.call`.
+  The `tool.call` hook lets through a lone `git push <remote> --delete <branch>...` (`branchDeletion`) when each branch
+  has a merged pull request and none open (`blockedDeletion`, through `git remote get-url` and `gh pr list --repo`);
+  any failure there, the test engine's missing `$.process` included, keeps the block. Tested on those two functions.
 - A new mod needs (`tests/mods.test.js` checks these, plus `name` equal to its folder, no `version` and, with a `types`
   field, that its file exists):
   - `"license": "MIT"` and `"author": { "name": "datalogix" }` in its `plugin.json`;

@@ -89,7 +89,7 @@ const unwrap = (words: string[]): string[] => {
   return words.slice(i)
 }
 
-const why = (what: string) =>
+export const why = (what: string) =>
   `guard: bloqueado (${what}). Se for mesmo necessário, o usuário pode rodar o comando ele mesmo com \`!\` no prompt.`
 
 const checkRead = (name: string, args: string[], inputs: string[]): string | undefined => {
@@ -190,6 +190,56 @@ export const pushesOf = (source: string): Push[] => {
 }
 
 const PROTECTED = new Set(['main', 'master'])
+
+/** A `git push` that only deletes remote branches: the `-C` folder, the remote and the branches. */
+export type Deletion = { dir?: string; remote: string; branches: string[] }
+
+/**
+ * The branches a command line deletes, when it is one `git push <remote> --delete <branch>...` (or `-d`) and nothing
+ * else: no other command or flag, no refspec with `:` or `+`, and neither `main` nor `master`. Undefined otherwise.
+ */
+export const branchDeletion = (source: string): Deletion | undefined => {
+  const commands = parseShell(source)
+  if (commands.length !== 1 || commands[0]?.inputs.length) return undefined
+  const words = commands[0]?.words ?? []
+  if (basename(words[0] ?? '') !== 'git') return undefined
+  let dir: string | undefined
+  let i = 1
+  for (let word = words[1]; word?.startsWith('-'); word = words[i]) {
+    if (word !== '-C') return undefined
+    dir = words[i + 1]
+    i += 2
+  }
+  if (words[i] !== 'push') return undefined
+  let deletes = false
+  const positional: string[] = []
+  for (const word of words.slice(i + 1)) {
+    if (word === '--delete' || word === '-d') deletes = true
+    else if (word.startsWith('-') || /[:+*$`\\]/.test(word) || word.startsWith('refs/')) return undefined
+    else positional.push(word)
+  }
+  const [remote, ...branches] = positional
+  if (!deletes || remote === undefined || branches.length === 0) return undefined
+  if (branches.some((branch) => PROTECTED.has(branch))) return undefined
+  return { dir, remote, branches }
+}
+
+/**
+ * Why a branch deletion stays blocked, or undefined when every branch has a merged pull request and none open.
+ * `statesOf` answers the states of the pull requests whose head is the branch, or undefined when it cannot tell.
+ */
+export const blockedDeletion = async (
+  deletion: Deletion,
+  statesOf: (branch: string) => Promise<string[] | undefined>,
+): Promise<string | undefined> => {
+  for (const branch of deletion.branches) {
+    const states = await statesOf(branch)
+    if (states === undefined) return `não deu para conferir o pull request da branch ${branch}`
+    if (states.includes('OPEN')) return `a branch ${branch} tem um pull request aberto`
+    if (!states.includes('MERGED')) return `a branch ${branch} não tem pull request mergeado`
+  }
+  return undefined
+}
 
 /**
  * Why a push needs the user's permission (it reaches main or master), or undefined. `branchOf` answers the current

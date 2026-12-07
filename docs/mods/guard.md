@@ -36,7 +36,18 @@ that you can run it yourself. It works in subagents too.
   `--force`, `--force-with-lease`, `--force-if-includes`, `--delete`,
   `-d`, `--mirror` or `--prune` in any position (a cluster such as
   `-uf` too), a `+` refspec (`git push origin +HEAD:main`) or one
-  starting with `:` (`git push origin :feature`).
+  starting with `:` (`git push origin :feature`). The one exception is
+  below.
+
+## Deleting the branch of a merged pull request
+
+`git push <remote> --delete <branch>` (or `-d`), alone on the command
+line and with no other flag, runs when every branch it names has a
+merged pull request and none open. The hook asks GitHub with
+`gh pr list --repo <remote's URL> --head <branch> --state all`, in the
+session's folder or in the folder of `git -C <folder>`. `main`,
+`master`, a `refs/...` name or a refspec with `:` or `+` stay blocked,
+and so does the deletion when `git remote get-url` or `gh` fails.
 
 ## What it asks about
 

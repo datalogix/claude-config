@@ -51,6 +51,14 @@ Respostas às seções `## Pendências`, em todos os passos:
   (`git branch --show-current` vazio): diga o mesmo e pare.
 - Se já houver PR aberto da branch (`gh pr view --json url,state`
   com `state` `OPEN`), siga a seção 9 em vez dos passos abaixo.
+- Sem PR aberto, procure um mergeado da branch (`gh pr list --head
+  <branch> --state merged --json number,url,headRefOid,baseRefName`).
+  Para cada um, traga a ponta dele (`git fetch origin
+  refs/pull/<número>/head`) e confira se a branch não tem nada além
+  dela (`git merge-base --is-ancestor HEAD <headRefOid>` sai com 0).
+  Se algum passar, siga a seção 10 em vez dos passos abaixo. Se
+  nenhum passar, a branch tem commits depois do merge: siga e avise
+  na prévia qual PR dela já foi mergeado.
 - Atualize a base com `git fetch origin <base>` e compare sempre
   com `origin/<base>`, nunca com a branch local de mesmo nome. Se
   falhar (ex.: a base não existe), mostre o erro e pare.
@@ -305,7 +313,8 @@ comando faz, os argumentos (`help`, `#<número>`, `--base`,
 `--draft`, observações) e o fluxo (estado da branch, issue, testes
 e motivação tirados da sessão e dos commits, uma prévia com o que
 faltar decidir, envio só após confirmação; com o PR já aberto,
-atualizar a descrição). Com
+atualizar a descrição; com o PR já mergeado, sugerir
+`/datalogix:cleanup`). Com
 `help <argumento>`, explique só aquele argumento, com um exemplo.
 
 ## 9. Atualizar um PR aberto
@@ -360,3 +369,9 @@ vez de abrir outro. Os passos 1 a 7 valem com estas diferenças:
   prévia, sem enviar. Envie com `gh pr edit <número> [--title
   '<título>'] --body-file <arquivo>`, com o arquivo temporário e o
   título entre aspas simples como no passo 7. Mostre o link.
+
+## 10. Branch de um PR mergeado
+Com um PR mergeado que já tem tudo o que a branch tem (passo 1),
+não há PR a abrir: diga qual foi (número, link e a base em que
+entrou), sugira `/datalogix:cleanup <branch>`, que apaga a branch
+local e, se marcada, a remota, e pare.

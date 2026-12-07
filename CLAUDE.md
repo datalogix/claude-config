@@ -184,7 +184,7 @@ node bin/cli.js --link                    # install from this clone: edits apply
 
 ### Skills (`mods/datalogix/skills/`)
 
-- `commit`, `pr`, `issue`, `ci` and `feedback` have no `disable-model-invocation`, so Claude also loads them when the user asks
+- `commit`, `pr`, `issue`, `ci`, `feedback` and `cleanup` have no `disable-model-invocation`, so Claude also loads them when the user asks
   in plain words ("faz o commit", "abre o PR"); their `description` says when, and that they never run on Claude's
   own initiative. `design` has none either: Claude loads it on its own for interface work. `review`, `sweep` and
   `release` keep it, so only the user starts them: they are long, touch several repositories or publish a version.

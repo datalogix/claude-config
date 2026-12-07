@@ -2,9 +2,10 @@
 
 Ships the skills, so they are invoked as `/datalogix:<name>`.
 `/datalogix:commit`, `/datalogix:pr`, `/datalogix:issue`,
-`/datalogix:ci` and `/datalogix:feedback` also start when you ask in
-plain words ("faz o commit", "abre o PR", "cria uma issue", "o CI
-quebrou", "trata os comentários do PR"), never on Claude's own
+`/datalogix:ci`, `/datalogix:feedback` and `/datalogix:cleanup` also
+start when you ask in plain words ("faz o commit", "abre o PR", "cria
+uma issue", "o CI quebrou", "trata os comentários do PR", "limpa as
+branches"), never on Claude's own
 initiative; they still show the preview and wait for your confirmation.
 `/datalogix:review`, `/datalogix:sweep` and `/datalogix:release` start
 only from the command. Skills are
@@ -109,7 +110,9 @@ check its skills.
   the whole diff instead, keeping the rest of the description, the
   labels and the draft state, offers to rewrite a _Motivação_ or
   _Observações_ the diff made outdated, and runs `gh pr edit` only
-  after confirmation. Run `/datalogix:pr help` for details.
+  after confirmation. When the branch's pull request was already merged
+  and the branch has nothing beyond it, it opens nothing and suggests
+  `/datalogix:cleanup <branch>`. Run `/datalogix:pr help` for details.
 - `commit/` — `/datalogix:commit`: commits the staged changes with a
   message in the project's commit format, following the project's recent
   commits (e.g. whether it uses a scope). With nothing staged, it
@@ -171,6 +174,18 @@ check its skills.
   with the formatter, PHPStan, the related tests and the `lint` and
   `typecheck` scripts. It never commits, pushes, comments or resolves
   threads. Run `/datalogix:feedback help` for details.
+- `cleanup/` — `/datalogix:cleanup`: deletes the local and `origin`
+  branches of merged pull requests (all of them, or `<branch>`),
+  skipping fork pull requests, the default branch and any branch with
+  an open pull request. A branch goes only when it has nothing beyond
+  the merged pull request's head (locally, `git merge-base
+  --is-ancestor`; on the remote, the same commit), so `git branch -D`
+  is safe even after a squash merge. The current branch goes only after
+  switching to the updated default branch, never with uncommitted
+  changes; one open in another worktree stays. Local branches come
+  checked and remote ones unchecked; `git push origin --delete` runs
+  one branch at a time, which the `guard` mod lets through for a merged
+  pull request. Run `/datalogix:cleanup help` for details.
 - `release/` — `/datalogix:release`: publishes a version of a
   package (Packagist reads git tags) as a tag and a GitHub release.
   It needs the default branch, with a clean tree and in sync with
@@ -237,7 +252,8 @@ check its skills.
   front-end stays in the `frontend` step of `/datalogix:review`.
 
 `/datalogix:issue`, `/datalogix:pr`, `/datalogix:ci`,
-`/datalogix:feedback`, `/datalogix:release` and `/datalogix:sweep` need the
+`/datalogix:feedback`, `/datalogix:cleanup`, `/datalogix:release` and
+`/datalogix:sweep` need the
 [`gh`](https://cli.github.com) CLI, logged in with access to the
 repository. `/datalogix:issue`, `/datalogix:commit` and
 `/datalogix:pr` write in the language set in the project's
@@ -259,7 +275,7 @@ the language is undefined too, in each language, four options in
 one question), recommend no type in apps and Conventional Commits in
 packages, and offer to add the lines to `CLAUDE.md`, checked.
 Conventional Commits types stay in English. The previews and questions
-of issue, pr, commit, ci, release, sweep and design end with a `## Pendências` list
+of issue, pr, commit, ci, feedback, cleanup, release, sweep and design end with a `## Pendências` list
 (`/datalogix:review` uses it for its reports only when `topics` is
 active, and always for the outdated base and dated branch questions
 and the commit flow), answered in place when the [topics](topics.md)

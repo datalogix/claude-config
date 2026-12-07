@@ -1,9 +1,10 @@
 # datalogix
 
 Ships the skills, so they are invoked as `/datalogix:<name>`.
-`/datalogix:commit`, `/datalogix:pr`, `/datalogix:issue` and
-`/datalogix:ci` also start when you ask in plain words ("faz o commit",
-"abre o PR", "cria uma issue", "o CI quebrou"), never on Claude's own
+`/datalogix:commit`, `/datalogix:pr`, `/datalogix:issue`,
+`/datalogix:ci` and `/datalogix:feedback` also start when you ask in
+plain words ("faz o commit", "abre o PR", "cria uma issue", "o CI
+quebrou", "trata os comentários do PR"), never on Claude's own
 initiative; they still show the preview and wait for your confirmation.
 `/datalogix:review`, `/datalogix:sweep` and `/datalogix:release` start
 only from the command. Skills are
@@ -154,6 +155,22 @@ check its skills.
   commits, pushes or comments; on `claude/` branches,
   `datalogix/workflows`' `claude-fix-ci` already fixes failures on its
   own. Run `/datalogix:ci help` for details.
+- `feedback/` — `/datalogix:feedback`: gathers what is still pending
+  in the review of the current branch's pull request (or `#<number>`):
+  unresolved review threads (where the code review of
+  `datalogix/workflows`' `claude-review` comments too), the last review
+  of each author that requests changes or comments and the open
+  findings of its security review (decoded from the comment's hidden
+  line). It refuses when the current
+  branch is not the pull request's, offers `git pull --ff-only` when
+  the branch is only behind the remote (`claude-fix-ci` and
+  `claude-fix-security` push on their own), drops what the local code
+  already solves, merges duplicates and lists the rest as fixes
+  (recommended) or debatable ones, with questions listed apart for you
+  to answer on GitHub. It applies only what you check and validates
+  with the formatter, PHPStan, the related tests and the `lint` and
+  `typecheck` scripts. It never commits, pushes, comments or resolves
+  threads. Run `/datalogix:feedback help` for details.
 - `release/` — `/datalogix:release`: publishes a version of a
   package (Packagist reads git tags) as a tag and a GitHub release.
   It needs the default branch, with a clean tree and in sync with
@@ -220,7 +237,7 @@ check its skills.
   front-end stays in the `frontend` step of `/datalogix:review`.
 
 `/datalogix:issue`, `/datalogix:pr`, `/datalogix:ci`,
-`/datalogix:release` and `/datalogix:sweep` need the
+`/datalogix:feedback`, `/datalogix:release` and `/datalogix:sweep` need the
 [`gh`](https://cli.github.com) CLI, logged in with access to the
 repository. `/datalogix:issue`, `/datalogix:commit` and
 `/datalogix:pr` write in the language set in the project's

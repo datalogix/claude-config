@@ -186,70 +186,21 @@ node bin/cli.js --link                    # install from this clone: edits apply
 
 - `commit`, `pr`, `issue` and `ci` have no `disable-model-invocation`, so Claude also loads them when the user asks
   in plain words ("faz o commit", "abre o PR"); their `description` says when, and that they never run on Claude's
-  own initiative. `review`, `sweep` and `release` keep it, so only the user starts them: they are long, touch several
-  repositories or publish a version. Every skill still previews and waits for confirmation before acting.
+  own initiative. `design` has none either: Claude loads it on its own for interface work. `review`, `sweep` and
+  `release` keep it, so only the user starts them: they are long, touch several repositories or publish a version.
+  Every skill still previews and waits for confirmation before acting.
+- What each skill does is in its `SKILL.md` (prompt-only, in Portuguese) and in `docs/mods/datalogix.md`.
 - Skills ship in the `datalogix` mod, so they are invoked as `/datalogix:<name>`. Each folder with a `SKILL.md` is a
   skill, found by Claude Code with no registry to update. Refer to them by the full name in skill text and docs.
 - Supporting files are found from `${CLAUDE_SKILL_DIR}`, the skill's own folder.
-- `/datalogix:issue` (`issue/SKILL.md`) is a single prompt-only file in Portuguese. It reads the target project's
-  `CLAUDE.md`/`README.md` only as context, previews the issue and runs `gh issue create --body-file` after confirmation.
-  With `#<number>` it rewrites that issue instead, with `gh issue edit --body-file`. It creates missing labels the user
-  picked (`gh label create`), never on its own. Only if checked, after creating an issue in the current repository, it
-  creates its branch with `git switch -c <type>/<number>-<slug> --no-track origin/<default>`: without upstream,
-  `/datalogix:pr` offers the push. The pr skill's issue creation skips that question.
-- `/datalogix:pr` (`pr/SKILL.md`) is a single prompt-only file in Portuguese. Only a dated branch name and a closed
-  issue given as `#<number>` are asked before its preview; the push, the branch's issue, the scripts, the language
-  and format and creating an issue are items of the preview, and the test plan and motivation come from the session
-  and the commits. It runs test/lint scripts only when the
-  user picks them. Only after confirmation does it push the branch (if the user checked it, never with `--force`)
-  and run `gh pr create --body-file`. With an open pull request for the branch it follows its section 9 instead,
-  rewriting _Resumo_ and _Plano de Testes_ and keeping the rest, with `gh pr edit --body-file`. Without an issue it can create one by reading and following
-  `../issue/SKILL.md` from its step 2 (it follows the issue skill from there, with its own changes, instead of
-  invoking it): renumbering the issue skill's steps breaks that reference.
-- `/datalogix:commit` (`commit/SKILL.md`) is a single prompt-only file in Portuguese. With one group, or with something
-  staged, it asks nothing before the preview, where an undefined language or format is asked. It commits what is staged;
-  with nothing staged it suggests commits grouped by feature or fix, unchecked, plus one commit of everything or
-  the changed files of `git status --porcelain -uall` one by one, unchecked, and stages only what is checked (never
-  `git add -A`); cancelling unstages what it staged. It may split the commit, unstaging with `git restore --staged`
-  (or `git rm --cached` before the first commit), never `reset --hard`/`checkout`, and only when no staged file
-  has unstaged changes. Parts of a file go to different commits through `git apply --cached` with a patch of whole
-  hunks, never `git add -p` and never touching the working tree. A split shows every commit in one preview,
-  confirmed all at once or one by one; `grupos: ...` seeds the groups with a split the user already has. It adds an
-  authorship trailer only when the session's instructions ask for one, runs `git commit -F` after confirmation,
-  never with `--amend`/`--no-verify`, and never pushes.
-- A branch whose last segment is only a date (`review/2026-11-01`) is handled by the "Branch com data" item of the
-  commit skill's step 1, which pr and review follow: it asks whether to keep the name and renames with
-  `git branch -m`; a branch already on the remote only gets a warning, and the remote one is never deleted.
-- `/datalogix:ci` (`ci/SKILL.md`) is a single prompt-only file in Portuguese. It reads the failed jobs' logs with `gh`
-  (the run of the current or pull request head commit, else the branch's latest failed run), applies only the
-  fixes the user checks, and only if checked reproduces a failure locally or reruns the failed jobs
-  (`gh run rerun --failed`); it never commits, pushes or comments.
-- `/datalogix:release` (`release/SKILL.md`) is a single prompt-only file in Portuguese. On the default branch, clean
-  and in sync with `origin` (offering `git pull --ff-only` only when just behind), it takes the highest `X.Y.Z` or
-  `vX.Y.Z` tag, keeping its prefix, and recommends the next version from the Conventional Commits since it, with the
-  rules of `datalogix/workflows`' `package-release` (before 1.0.0, a breaking change and `feat` are minor); the
-  first release asks between `v0.1.0` and `v1.0.0`. It writes the notes in the team language (the issue skill's
-  "Idioma" item) and, only after confirmation, runs `gh release create --target <SHA> --notes-file`, which creates
-  the tag on GitHub. It never pushes commits, moves or deletes tags, or edits `composer.json`/`package.json`, and
-  stops when a workflow calls `package-release.yml`, whose release pull request does it instead.
-- `/datalogix:sweep` (`sweep/SKILL.md`) is a single prompt-only file in Portuguese. It applies one described change
-  to up to 10 repositories checked from the siblings of the current one (`find` in the parent folder of
-  `--git-common-dir`). A read-only check per repository (GitHub `origin`, `fetch`, the files read from
-  `origin/<default>`) skips one where the change exists or does not apply. After confirmation it creates
-  `<repo>/.claude/worktrees/sweep-<slug>` on `<type>/<slug>` from `origin/<default>` and makes the change there, with
-  one subagent per repository (formatter on the changed files, tests, never commit/push), never touching the main
-  checkouts. Only the repositories checked in the summary get `git commit -F`, `git push -u` (never `--force`) and
-  `gh pr create --body-file`; worktrees are removed only if checked, never with `--force`. It follows the "Idioma"
-  and "Formato" items (asked once for all, without "Gravar no CLAUDE.md"), the commit skill's steps 3 and 5 and its
-  "Listas de arquivos" item, and the pr skill's steps 5 and 7: renumbering them breaks those references.
-- `/datalogix:design` (`design/SKILL.md`) is a single prompt-only file in Portuguese and the only skill without
-  `disable-model-invocation`: Claude loads it on its own for interface work, so its `description` says when. It reads
-  the stack, reuses the project's components (TALLKit's docs from `vendor/datalogix/tallkit/docs/`), follows the
-  project's visual direction or, without one, suggests it (colors with contrast, fonts, scale, spacing, structure)
-  and reviews a design brief the user brings, and checks the screen with the Chrome DevTools MCP when available,
-  reading only `APP_URL` from `.env`. It holds no colors or fonts of its own; it writes a `## Design` section to the
-  project's `CLAUDE.md` only if checked, the one write it makes there. It never adds dependencies or commits, and
-  leaves project-wide front-end review to review's `frontend` step.
+- Skills follow parts of each other by step number or item name instead of invoking them, so renumbering a step or
+  renaming an item breaks the other skill:
+  - pr creates an issue by following `../issue/SKILL.md` from its step 2;
+  - pr, commit and release take the language from the issue skill's "Idioma" item (step 2);
+  - review makes commits by following `../commit/SKILL.md` from its step 2;
+  - pr and review follow the commit skill's step 1 ("Branch com data", "Formato");
+  - sweep follows the "Idioma" and "Formato" items, the commit skill's steps 3 and 5 and its "Listas de arquivos"
+    item, and the pr skill's steps 5 and 7.
 - These skills end their previews and questions with a `## Pendências` list in the format `topics` parses
   (`mods/topics/hooks/parse.ts`), and `/datalogix:review` uses the same format for its reports when `topics` is active
   (its `SKILL.md` section 7) and always for the outdated base and dated branch questions and the commit flow; keep them

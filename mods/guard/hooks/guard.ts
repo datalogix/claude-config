@@ -231,6 +231,21 @@ export type Pull = { state: string; headRefOid: string }
 export type RemoteBranch = { tip?: string; pulls: Pull[] }
 
 /**
+ * What the remote has of a branch, read from the output of `git ls-remote --heads <remote> refs/heads/<branch>` and of
+ * `gh pr list --head <branch> --json state,headRefOid`. Throws when the pull requests are not a JSON list.
+ */
+export const remoteBranchOf = (branch: string, lsRemote: string, pullsJson: string): RemoteBranch => {
+  const ref = `refs/heads/${branch}`
+  const tip = lsRemote
+    .split('\n')
+    .map((line) => line.trimEnd().split('\t'))
+    .find(([, name]) => name === ref)?.[0]
+  const pulls: unknown = JSON.parse(pullsJson)
+  if (!Array.isArray(pulls)) throw new Error('gh pr list não devolveu uma lista')
+  return { tip: tip || undefined, pulls: pulls as Pull[] }
+}
+
+/**
  * Why a branch deletion stays blocked, or undefined when every branch has no open pull request and its last commit on
  * the remote is the last one of a merged pull request, so deleting it loses nothing. `lookup` answers what the remote
  * has of a branch, or undefined when it cannot tell.

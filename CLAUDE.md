@@ -161,8 +161,8 @@ node bin/cli.js --link                    # install from this clone: edits apply
   the current-branch cases are tested on `protectedPush` with a fake reader, not through `$.tool.call`.
   The `tool.call` hook lets through a lone `git push <remote> --delete <branch>...` (`branchDeletion`) when each branch
   has no open pull request and its tip on the remote is the `headRefOid` of a merged one (`blockedDeletion`, through
-  `git remote get-url`, `git ls-remote` and `gh pr list --repo`);
-  any failure there, the test engine's missing `$.process` included, keeps the block. Tested on those two functions.
+  `git remote get-url`, `git ls-remote` and `gh pr list --repo`, whose replies `remoteBranchOf` reads); any failure
+  there, the test engine's missing `$.process` included, keeps the block. Tested on those three functions.
 - A new mod needs (`tests/mods.test.js` checks these, plus `name` equal to its folder, no `version` and, with a `types`
   field, that its file exists):
   - `"license": "MIT"` and `"author": { "name": "datalogix" }` in its `plugin.json`;

@@ -1,7 +1,7 @@
 import type { On } from 'claude-code'
 import { describe, expect, test } from 'claude-code/testing'
 import type { Engine as TestEngine } from 'claude-code/testing'
-import { blockedDeletion, branchDeletion, protectedPush, type RemoteBranch } from './guard'
+import { blockedDeletion, branchDeletion, protectedPush, remoteBranchOf, type RemoteBranch } from './guard'
 
 /** Stands in for the engine running the command, so a test sees whether the call got through. */
 const runs = (on: On) => on('tool.call', () => ({ result: { stdout: 'ran' } }) as never)
@@ -286,6 +286,26 @@ describe('reads a push that only deletes remote branches', () => {
       expect(branchDeletion(command)).toEqual(deletion)
     })
   }
+})
+
+describe('reads what the remote has of a branch', () => {
+  const pulls = '[{"headRefOid":"a1","state":"MERGED"}]'
+  const cases: [string, string, string, RemoteBranch][] = [
+    ['the tip', 'a1\trefs/heads/feature\n', pulls, { tip: 'a1', pulls: [{ headRefOid: 'a1', state: 'MERGED' }] }],
+    ['no tip', '', '[]', { tip: undefined, pulls: [] }],
+    ['only the exact ref', 'b1\trefs/heads/fix/feature\na1\trefs/heads/feature\n', '[]', { tip: 'a1', pulls: [] }],
+    ['no tip for a longer ref', 'b1\trefs/heads/fix/feature\n', '[]', { tip: undefined, pulls: [] }],
+    ['CRLF lines', 'a1\trefs/heads/feature\r\n', '[]', { tip: 'a1', pulls: [] }],
+  ]
+  for (const [name, lsRemote, json, found] of cases) {
+    test(name, () => {
+      expect(remoteBranchOf('feature', lsRemote, json)).toEqual(found)
+    })
+  }
+  test('throws when the pull requests are not a list', () => {
+    expect(() => remoteBranchOf('feature', '', '{}')).toThrow()
+    expect(() => remoteBranchOf('feature', '', 'not json')).toThrow()
+  })
 })
 
 describe('lets a branch be deleted only when it is the head of a merged pull request', () => {

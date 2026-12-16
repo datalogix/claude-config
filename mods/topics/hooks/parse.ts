@@ -75,6 +75,11 @@ export const withoutStanceMark = (t: string) => {
 }
 
 const PREVIEW_MAX = 90
+/**
+ * How much of the first line `previewOf` reads: far more than the preview keeps, even after the markup goes, so the
+ * time stays bounded on a huge line.
+ */
+const PREVIEW_SCAN = 2_000
 
 // A fence of backticks cannot have a backtick in its info string (CommonMark). mods/status/hooks/register.ts keeps a
 // copy of FENCE, QUOTE, LIST_ITEM, TABLE_ROW, HTML_COMMENT, CHECKBOX, CODE_MARK, INLINE_MAX, isSkippedLine, plainText and
@@ -279,7 +284,9 @@ export const parseAnswer = (text: string): ParsedAnswer => {
 
 export const previewOf = (body: string): string => {
   const trackCodeLine = createCodeBlockTracker()
-  const line = body.split('\n').find((l) => !trackCodeLine(l) && !isSkippedLine(l)) ?? ''
+  const found = body.split('\n').find((l) => !trackCodeLine(l) && !isSkippedLine(l)) ?? ''
+  // Without a high surrogate left at the cut, whose pair stayed behind.
+  const line = found.slice(0, PREVIEW_SCAN).replace(/[\uD800-\uDBFF]$/, '')
   const clean = plainText(line.replace(/^\s*(>\s*)*((#+|[-*+]|\d+[.)])\s+([[(][ xX•●][\])]\s+)?)?/, '')).trim()
   // By code point, so an emoji is not cut in half.
   const chars = [...clean]
